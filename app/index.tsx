@@ -74,20 +74,11 @@ export default function Index() {
   useEffect(() => {
     const nextLevel = upgradeLevel + 1;
     const threshold = THRESHOLD_STEP * nextLevel;
-    if (count >= threshold && promptShownForLevel < nextLevel) {
-      setPromptShownForLevel(nextLevel);
-      const cost = BASE_UPGRADE_COST * Math.pow(2, nextLevel - 1); // cost doubles each level
+    const cost = BASE_UPGRADE_COST * Math.pow(2, nextLevel - 1); // cost doubles each level
 
+    // Only prompt if user has reached the threshold AND can afford the cost
+    if (count >= threshold && count >= cost && promptShownForLevel < nextLevel) {
       const doUpgrade = () => {
-        if (count < cost) {
-          // Not enough clicks to pay, show simple alert/confirm
-          if (Platform.OS === 'web') {
-            window.alert('Not enough clicks to purchase upgrade.');
-          } else {
-            Alert.alert('Not enough clicks', 'You do not have enough clicks to purchase this upgrade.');
-          }
-          return;
-        }
         const after = Math.max(0, count - cost);
         setCount(after);
         saveCount(after);
@@ -99,16 +90,18 @@ export default function Index() {
       const promptText = `Upgrade clicks-per-click by 10× (level ${nextLevel}) for a cost of ${cost} clicks?`;
 
       if (Platform.OS === 'web') {
+        // show once; mark prompted regardless of answer to avoid repeat spamming
         if (window.confirm(promptText)) {
           doUpgrade();
         }
+        setPromptShownForLevel(nextLevel);
       } else {
         Alert.alert(
           'Upgrade Available',
           promptText,
           [
-            { text: 'No', onPress: () => {}, style: 'cancel' },
-            { text: 'Yes', onPress: doUpgrade }
+            { text: 'No', onPress: () => { setPromptShownForLevel(nextLevel); }, style: 'cancel' },
+            { text: 'Yes', onPress: () => { doUpgrade(); setPromptShownForLevel(nextLevel); } }
           ]
         );
       }
@@ -193,21 +186,13 @@ export default function Index() {
         const nextLevel = upgradeLevel + 1;
         const threshold = THRESHOLD_STEP * nextLevel;
         const cost = BASE_UPGRADE_COST * Math.pow(2, nextLevel - 1);
-        if (count >= threshold && promptShownForLevel < nextLevel) {
+        if (count >= threshold && count >= cost && promptShownForLevel < nextLevel) {
           return (
             <Pressable
               onPress={() => {
                 // same prompt flow as the effect; allow tapping image to trigger purchase
                 const promptText = `Upgrade clicks-per-click by 10× (level ${nextLevel}) for a cost of ${cost} clicks?`;
                 const doUpgrade = () => {
-                  if (count < cost) {
-                    if (Platform.OS === 'web') {
-                      window.alert('Not enough clicks to purchase upgrade.');
-                    } else {
-                      Alert.alert('Not enough clicks', 'You do not have enough clicks to purchase this upgrade.');
-                    }
-                    return;
-                  }
                   const after = Math.max(0, count - cost);
                   setCount(after);
                   saveCount(after);
@@ -217,13 +202,24 @@ export default function Index() {
                   setPromptShownForLevel(nextLevel);
                 };
 
+                if (count < cost) {
+                  if (Platform.OS === 'web') {
+                    window.alert('Not enough clicks to purchase upgrade.');
+                  } else {
+                    Alert.alert('Not enough clicks', 'You do not have enough clicks to purchase this upgrade.');
+                  }
+                  return;
+                }
+
                 if (Platform.OS === 'web') {
                   if (window.confirm(promptText)) {
                     doUpgrade();
+                  } else {
+                    setPromptShownForLevel(nextLevel);
                   }
                 } else {
                   Alert.alert('Upgrade Offer', promptText, [
-                    { text: 'No', onPress: () => {}, style: 'cancel' },
+                    { text: 'No', onPress: () => { setPromptShownForLevel(nextLevel); }, style: 'cancel' },
                     { text: 'Yes', onPress: doUpgrade }
                   ]);
                 }
