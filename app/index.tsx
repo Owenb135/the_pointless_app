@@ -6,10 +6,13 @@ import {Image} from "expo-image";
 export default function Index() {
   const [count, setCount] = useState<number>(0);
   const [message, setMessage] = useState<string>("");
+  const [upgraded, setUpgraded] = useState<boolean>(false);
+  const [upgradePromptShown, setUpgradePromptShown] = useState<boolean>(false);
 
   const STORAGE_KEY = "click_count";
+  const UPGRADE_KEY = "upgraded";
 
-  // Load saved count on start
+  // Load saved count and upgrade state on start
   useEffect(() => {
     loadCount();
   }, []);
@@ -20,8 +23,12 @@ export default function Index() {
       if (saved !== null) {
         setCount(parseInt(saved));
       }
+      const savedUpgraded = await AsyncStorage.getItem(UPGRADE_KEY);
+      if (savedUpgraded !== null) {
+        setUpgraded(savedUpgraded === "true");
+      }
     } catch (e) {
-      console.log("Failed to load count");
+      console.log("Failed to load state");
     }
   }
 
@@ -30,6 +37,14 @@ export default function Index() {
       await AsyncStorage.setItem(STORAGE_KEY, newCount.toString());
     } catch (e) {
       console.log("Failed to save count");
+    }
+  }
+
+  async function saveUpgraded(flag: boolean) {
+    try {
+      await AsyncStorage.setItem(UPGRADE_KEY, flag ? "true" : "false");
+    } catch (e) {
+      console.log("Failed to save upgrade state");
     }
   }
 
@@ -49,8 +64,32 @@ export default function Index() {
     }
   }
 
+  // Prompt the user once when they reach 1000 clicks and are not upgraded
+  useEffect(() => {
+    if (count >= 1000 && !upgraded && !upgradePromptShown) {
+      setUpgradePromptShown(true);
+      // Use Alert so behavior works on native and web (web will fallback to confirm in reset)
+      if (Platform.OS === 'web') {
+        if (window.confirm("Congrats, would you like to upgrade your button?")) {
+          setUpgraded(true);
+          saveUpgraded(true);
+        }
+      } else {
+        Alert.alert(
+          "Congrats!",
+          "Would you like to upgrade your button?",
+          [
+            { text: "No", onPress: () => {}, style: "cancel" },
+            { text: "Yes", onPress: () => { setUpgraded(true); saveUpgraded(true); } }
+          ]
+        );
+      }
+    }
+  }, [count, upgraded, upgradePromptShown]);
+
   function addOne() {
-    const newCount = count + 1;
+    const increment = upgraded ? 5 : 1;
+    const newCount = count + increment;
     setCount(newCount);
     saveCount(newCount);
     updateMessage(newCount);
@@ -62,6 +101,8 @@ export default function Index() {
         setCount(0);
         setMessage("");
         saveCount(0);
+        setUpgraded(false);
+        saveUpgraded(false);
       }
     } else {
       Alert.alert(
@@ -75,6 +116,8 @@ export default function Index() {
               setCount(0);
               setMessage("");
               saveCount(0);
+              setUpgraded(false);
+              saveUpgraded(false);
             },
             style: "destructive"
           }
@@ -94,22 +137,55 @@ export default function Index() {
   return (
     <View style={styles.container}>
       <Text style={styles.title}>The Pointless App</Text>
-
-      <Text style={styles.number}>{count} Click(s)</Text>
+      <Image
+        source={require("../assets/images/icon.png")}
+        accessibilityLabel={"Logo"}
+        style={{ width: 180, height: 180 }}
+        ></Image>
+      <Text style={styles.number}>{count} {count === 1 ? "Click" : "Clicks"}</Text>
 
       {message ? <Text style={styles.message}>{message}</Text> : null}
 
       <View style={styles.buttons}>
-        <Button title="Click" onPress={addOne} />
+        <Button title={upgraded ? "Click (+5)" : "Click"} onPress={addOne} />
         <Button title="Reset" onPress={reset} color="red" />
       </View>
+
+      {/* Show upgrade image button when eligible and not yet upgraded */}
+      {count >= 1000 && !upgraded ? (
+        <Pressable
+          onPress={() => {
+            if (Platform.OS === 'web') {
+              if (window.confirm("Congrats, would you like to upgrade your button?")) {
+                setUpgraded(true);
+                saveUpgraded(true);
+              }
+            } else {
+              Alert.alert(
+                "Congrats!",
+                "Would you like to upgrade your button?",
+                [
+                  { text: "No", onPress: () => {}, style: "cancel" },
+                  { text: "Yes", onPress: () => { setUpgraded(true); saveUpgraded(true); } }
+                ]
+              );
+            }
+          }}
+        >
+          <Image
+            source={require('../assets/images/UPD.jpg')}
+            accessibilityLabel="Upgrade Button"
+            style={{ width: 120, height: 120, marginTop: 16, borderRadius: 8 }}
+          />
+        </Pressable>
+      ) : null}
 
       <View style={styles.cornerLinks}>
         <Pressable 
           onPress={openReactNative}
           accessibilityLabel="Built with React Native"
         >
-          <Text>Built with React Native</Text>
+          <Text style={styles.builtWithText}>Built with React Native</Text>
         </Pressable>
 
         <Pressable 
@@ -123,7 +199,7 @@ export default function Index() {
             style={{ width: 24, height: 24 }}
           />
         </Pressable>
-        <text>© 2026 Owen Baarck</text>
+        <Text>© 2026 Owen Baarck</Text>
       </View>
     </View>
   );
