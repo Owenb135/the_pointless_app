@@ -4,7 +4,7 @@ import { Button, StyleSheet, Text, View, Linking, Pressable, Alert, Platform } f
 import {Image} from "expo-image";
 
 export default function Index() {
-  const [count, setCount] = useState<number>(0);
+  const [count, setCount] = useState<bigint>(0n);
   const [message, setMessage] = useState<string>("");
 
   // Numeric upgrade level: 0 = base (1 click), 1 => 10x, 2 => 100x, etc.
@@ -14,8 +14,8 @@ export default function Index() {
 
   const STORAGE_KEY = "click_count";
   const UPGRADE_LEVEL_KEY = "upgrade_level";
-  const BASE_UPGRADE_COST = 500; // original cost for first paid upgrade
-  const THRESHOLD_STEP = 1000; // offer every N clicks
+  const BASE_UPGRADE_COST = 500n; // original cost for first paid upgrade (BigInt)
+  const THRESHOLD_STEP = 1000n; // offer every N clicks (BigInt)
 
   // Load saved count and upgrade state on start
   useEffect(() => {
@@ -26,11 +26,16 @@ export default function Index() {
     try {
       const saved = await AsyncStorage.getItem(STORAGE_KEY);
       if (saved !== null) {
-        setCount(parseInt(saved));
+        try {
+          setCount(BigInt(saved));
+        } catch (e) {
+          // fallback if stored as a number string
+          setCount(BigInt(parseInt(saved, 10)));
+        }
       }
       const savedLevel = await AsyncStorage.getItem(UPGRADE_LEVEL_KEY);
       if (savedLevel !== null) {
-        const lvl = parseInt(savedLevel) || 0;
+        const lvl = parseInt(savedLevel, 10) || 0;
         setUpgradeLevel(lvl);
       }
     } catch (e) {
@@ -38,7 +43,7 @@ export default function Index() {
     }
   }
 
-  async function saveCount(newCount: number) {
+  async function saveCount(newCount: bigint) {
     try {
       await AsyncStorage.setItem(STORAGE_KEY, newCount.toString());
     } catch (e) {
@@ -54,16 +59,16 @@ export default function Index() {
     }
   }
 
-  function updateMessage(value: number) {
-    if (value >= 10000) {
+  function updateMessage(value: bigint) {
+    if (value >= 10000n) {
       setMessage("🏆 You are the best!");
-    } else if (value >= 5000) {
+    } else if (value >= 5000n) {
       setMessage("AMAZING");
-    } else if (value >= 110) {
+    } else if (value >= 110n) {
       setMessage("📀 1 more DVD");
-    } else if (value >= 100) {
+    } else if (value >= 100n) {
       setMessage("📀 DVD");
-    } else if (value >= 1) {
+    } else if (value >= 1n) {
       setMessage("Careful little one!");
     } else {
       setMessage("");
@@ -73,13 +78,13 @@ export default function Index() {
   // Generalized prompt for the next upgrade level (every THRESHOLD_STEP clicks)
   useEffect(() => {
     const nextLevel = upgradeLevel + 1;
-    const threshold = THRESHOLD_STEP * nextLevel;
-    const cost = BASE_UPGRADE_COST * Math.pow(2, nextLevel - 1); // cost doubles each level
+    const threshold = THRESHOLD_STEP * BigInt(nextLevel);
+    const cost = BASE_UPGRADE_COST * (2n ** BigInt(nextLevel - 1)); // cost doubles each level (BigInt)
 
     // Only prompt if user has reached the threshold AND can afford the cost
     if (count >= threshold && count >= cost && promptShownForLevel < nextLevel) {
       const doUpgrade = () => {
-        const after = Math.max(0, count - cost);
+        const after = count - cost;
         setCount(after);
         saveCount(after);
         setUpgradeLevel(nextLevel);
@@ -87,7 +92,7 @@ export default function Index() {
         updateMessage(after);
       };
 
-      const promptText = `Upgrade clicks-per-click by 10× (level ${nextLevel}) for a cost of ${cost} clicks?`;
+      const promptText = `Upgrade clicks-per-click by 10× (level ${nextLevel}) for a cost of ${cost.toString()} clicks?`;
 
       if (Platform.OS === 'web') {
         // show once; mark prompted regardless of answer to avoid repeat spamming
@@ -110,7 +115,7 @@ export default function Index() {
 
   function addOne() {
     // clicks per click = 10^upgradeLevel (1, 10, 100, ...)
-    const increment = Math.pow(10, upgradeLevel);
+    const increment = 10n ** BigInt(upgradeLevel);
     const newCount = count + increment;
     setCount(newCount);
     saveCount(newCount);
@@ -120,9 +125,9 @@ export default function Index() {
   function reset() {
     if (Platform.OS === 'web') {
       if (window.confirm("Are you sure you want to reset your count to 0?")) {
-        setCount(0);
+      setCount(0n);
         setMessage("");
-        saveCount(0);
+      saveCount(0n);
         setUpgradeLevel(0);
         saveUpgradeLevel(0);
         setPromptShownForLevel(-1);
@@ -136,9 +141,9 @@ export default function Index() {
         { 
           text: "Yes", 
           onPress: () => {
-            setCount(0);
+          setCount(0n);
             setMessage("");
-            saveCount(0);
+          saveCount(0n);
             setUpgradeLevel(0);
             saveUpgradeLevel(0);
             setPromptShownForLevel(-1);
@@ -166,7 +171,7 @@ export default function Index() {
         accessibilityLabel={"Logo"}
         style={{ width: 180, height: 180 }}
         ></Image>
-      <Text style={styles.number}>{count} {count === 1 ? "Click" : "Clicks"}</Text>
+      <Text style={styles.number}>{count.toString()} {count === 1n ? "Click" : "Clicks"}</Text>
 
       {message ? <Text style={styles.message}>{message}</Text> : null}
 
@@ -184,8 +189,9 @@ export default function Index() {
       {/* Show upgrade image prompt button when eligible (visual offer) */}
       {(() => {
         const nextLevel = upgradeLevel + 1;
-        const threshold = THRESHOLD_STEP * nextLevel;
-        const cost = BASE_UPGRADE_COST * Math.pow(2, nextLevel - 1);
+        const nextLevelBig = BigInt(nextLevel);
+        const threshold = THRESHOLD_STEP * nextLevelBig;
+        const cost = BASE_UPGRADE_COST * (2n ** (nextLevelBig - 1n));
         if (count >= threshold && count >= cost && promptShownForLevel < nextLevel) {
           return (
             <Pressable
@@ -193,7 +199,7 @@ export default function Index() {
                 // same prompt flow as the effect; allow tapping image to trigger purchase
                 const promptText = `Upgrade clicks-per-click by 10× (level ${nextLevel}) for a cost of ${cost} clicks?`;
                 const doUpgrade = () => {
-                  const after = Math.max(0, count - cost);
+                  const after = count >= cost ? count - cost : 0n;
                   setCount(after);
                   saveCount(after);
                   setUpgradeLevel(nextLevel);
