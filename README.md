@@ -7,7 +7,7 @@ A tiny React Native (Expo) clicker built by Owen.
 - Progressive 10× upgrades every 1000 clicks; costs double each level
 - UPD.jpg used as the upgraded button (assets/images/UPD.jpg)
 - Auto-upgrade toggle to auto-purchase affordable upgrades
-- Secret music player: bundled track at `assets/music/music.mp3` unlocked by a 4-digit code stored in AsyncStorage as `music_code` (current hardcoded code: `5831`)
+- Secret music player: bundled track at `assets/music/music.mp3` unlocked by a 4-digit code stored in AsyncStorage as `music_code`
 
 ## Quick start
 Requirements: Node.js, npm (or yarn), and optionally Expo CLI.
@@ -38,5 +38,3 @@ npx expo start
 ## Development tips
 - The click count is stored under key `click_count` and upgrades under `upgrade_level` in AsyncStorage.
 - If experimenting with very large numbers, BigInt is used to avoid precision loss.
-
-License: MIT
