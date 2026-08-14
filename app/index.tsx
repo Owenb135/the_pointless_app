@@ -226,8 +226,6 @@ export default function Index() {
   const [showCodeModal, setShowCodeModal] = useState<boolean>(false);
   const [codeInput, setCodeInput] = useState<string>("");
   const soundRef = useRef<any>(null);
-
-  // Load or generate music code once
   useEffect(() => {
     async function loadOrGenerate() {
       try {
@@ -235,11 +233,9 @@ export default function Index() {
         if (saved) {
           setMusicCode(saved);
         } else {
-          // Pre-generated code (kept out of the UI). This is generated once here.
           const gen = '5831';
           await AsyncStorage.setItem('music_code', gen);
           setMusicCode(gen);
-          // Do NOT display the code in the app UI (user requested it only in chat).
         }
       } catch (e) {
         console.log('Failed to load/generate music code');
@@ -409,7 +405,7 @@ export default function Index() {
           />
         </Pressable>
 
-        <Pressable onPress={() => { const next = !autoUpgrade; setAutoUpgrade(next); saveAutoUpgrade(next); }} style={[styles.autoUpgradeButton, { marginLeft: 0 }]} accessibilityLabel="Toggle auto upgrade">
+        <Pressable onPress={() => { const next = !autoUpgrade; setAutoUpgrade(next); saveAutoUpgrade(next); }} style={[styles.autoUpgradeButton, { marginLeft: 12 }]} accessibilityLabel="Toggle auto upgrade">
           <Text style={styles.autoUpgradeText}>Auto-Upgrades: {autoUpgrade ? 'On' : 'Off'}</Text>
         </Pressable>
 
@@ -495,12 +491,14 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '500',
     textDecorationLine: 'underline',
+    marginRight: 12,
   },
 
   githubButton: {
     padding: 8,
     backgroundColor: '#333',
     borderRadius: 8,
+    marginLeft: 12,
   },
 
   githubText: {
