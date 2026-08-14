@@ -163,6 +163,19 @@ export default function Index() {
     Linking.openURL("https://reactnative.dev");
   }
 
+  // Insert zero-width spaces to allow long digit strings to wrap across lines.
+  function formatCountForDisplay(cnt: bigint, groupSize = 12): string {
+    const s = cnt.toString();
+    if (s.length <= groupSize) return s;
+    const parts: string[] = [];
+    for (let i = s.length; i > 0; i -= groupSize) {
+      const start = Math.max(0, i - groupSize);
+      parts.unshift(s.slice(start, i));
+    }
+    // join with zero-width space so text can wrap between groups
+    return parts.join('\u200B');
+  }
+
   return (
     <View style={styles.container}>
       <Text style={styles.title}>The Pointless App</Text>
@@ -171,7 +184,7 @@ export default function Index() {
         accessibilityLabel={"Logo"}
         style={{ width: 180, height: 180 }}
         ></Image>
-      <Text style={styles.number}>{count.toString()} {count === 1n ? "Click" : "Clicks"}</Text>
+      <Text style={styles.number}>{formatCountForDisplay(count)} {count === 1n ? "Click" : "Clicks"}</Text>
 
       {message ? <Text style={styles.message}>{message}</Text> : null}
 
@@ -284,9 +297,12 @@ const styles = StyleSheet.create({
   },
 
   number: {
-    fontSize: 39,
+    fontSize: 36,
     marginBottom: 10,
     fontWeight: "bold",
+    textAlign: 'center',
+    flexWrap: 'wrap',
+    width: '90%'
   },
 
   message: {
