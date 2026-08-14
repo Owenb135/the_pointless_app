@@ -409,16 +409,32 @@ export default function Index() {
           />
         </Pressable>
 
-        <Pressable onPress={() => { const next = !autoUpgrade; setAutoUpgrade(next); saveAutoUpgrade(next); }} style={styles.autoUpgradeButton} accessibilityLabel="Toggle auto upgrade">
+        <Pressable onPress={() => { const next = !autoUpgrade; setAutoUpgrade(next); saveAutoUpgrade(next); }} style={[styles.autoUpgradeButton, { marginLeft: 0 }]} accessibilityLabel="Toggle auto upgrade">
           <Text style={styles.autoUpgradeText}>Auto-Upgrades: {autoUpgrade ? 'On' : 'Off'}</Text>
         </Pressable>
 
-        <Pressable onPress={openMusicPrompt} style={[styles.autoUpgradeButton, { marginLeft: 8 }]} accessibilityLabel="Play music">
+        <Pressable onPress={openMusicPrompt} style={[styles.autoUpgradeButton, { marginLeft: 12 }]} accessibilityLabel="Play music">
           <Text style={styles.autoUpgradeText}>Play music</Text>
         </Pressable>
 
-        <Pressable onPress={() => { stopMusic(); }} style={[styles.autoUpgradeButton, { marginLeft: 8 }]} accessibilityLabel="Stop music">
+        <Pressable onPress={() => { stopMusic(); }} style={[styles.autoUpgradeButton, { marginLeft: 12 }]} accessibilityLabel="Stop music">
           <Text style={styles.autoUpgradeText}>Stop music</Text>
+        </Pressable>
+
+        <Pressable onPress={async () => {
+            try {
+              const code = await AsyncStorage.getItem('music_code');
+              if (Platform.OS === 'web') {
+                window.alert(code ? `Music code: ${code}` : 'No music code found');
+              } else {
+                Alert.alert('Music code', code ?? 'No music code found');
+              }
+            } catch (e) {
+              if (Platform.OS === 'web') window.alert('Failed to read code');
+              else Alert.alert('Error', 'Failed to read music code');
+            }
+          }} style={[styles.autoUpgradeButton, { marginLeft: 12 }]} accessibilityLabel="Reveal music code">
+          <Text style={styles.autoUpgradeText}>Reveal code</Text>
         </Pressable>
 
         <Text>© 2026 Owen Baarck</Text>
