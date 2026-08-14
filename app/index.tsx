@@ -147,11 +147,17 @@ export default function Index() {
       {message ? <Text style={styles.message}>{message}</Text> : null}
 
       <View style={styles.buttons}>
-        <Button title={upgraded ? "Click (+5)" : "Click"} onPress={addOne} />
+        {upgraded ? (
+          <Pressable onPress={addOne} accessibilityLabel="Upgraded Button">
+            <Image source={require('../assets/images/UPD.jpg')} accessibilityLabel="Upgraded Button Image" style={{ width: 140, height: 140, borderRadius: 12 }} />
+          </Pressable>
+        ) : (
+          <Button title="Click" onPress={addOne} />
+        )}
         <Button title="Reset" onPress={reset} color="red" />
       </View>
 
-      {/* Show upgrade image button when eligible and not yet upgraded */}
+      {/* Show upgrade image prompt button when eligible and not yet upgraded */}
       {count >= 1000 && !upgraded ? (
         <Pressable
           onPress={() => {
@@ -171,11 +177,12 @@ export default function Index() {
               );
             }
           }}
+          style={{ marginTop: 12 }}
         >
           <Image
             source={require('../assets/images/UPD.jpg')}
-            accessibilityLabel="Upgrade Button"
-            style={{ width: 120, height: 120, marginTop: 16, borderRadius: 8 }}
+            accessibilityLabel="Upgrade Offer"
+            style={{ width: 120, height: 120, borderRadius: 8 }}
           />
         </Pressable>
       ) : null}
