@@ -222,8 +222,8 @@ export default function Index() {
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.container} style={{ flex: 1 }}>
-      <View style={styles.inner}>
+    <View style={styles.container}>
+      <ScrollView contentContainerStyle={styles.inner} style={{ flex: 1, backgroundColor: 'transparent' }}>
         <Text style={styles.title}>The Pointless App</Text>
         <Image
           source={require("../assets/images/icon.png")}
@@ -246,62 +246,63 @@ export default function Index() {
         </View>
 
         {/* Show upgrade image prompt button when eligible (visual offer) */}
-      </View>
-      {(() => {
-        const nextLevel = upgradeLevel + 1;
-        const nextLevelBig = BigInt(nextLevel);
-        const threshold = THRESHOLD_STEP * nextLevelBig;
-        const cost = BASE_UPGRADE_COST * (2n ** (nextLevelBig - 1n));
-        if (count >= threshold && count >= cost && promptShownForLevel < nextLevel) {
-          return (
-            <Pressable
-              onPress={() => {
-                // same prompt flow as the effect; allow tapping image to trigger purchase
-                        const promptText = `Upgrade clicks-per-click by 10× (level ${nextLevel}) for a cost of ${cost.toString()} clicks?`;
-                const doUpgrade = () => {
-                  const after = count >= cost ? count - cost : 0n;
-                  setCount(after);
-                  saveCount(after);
-                  setUpgradeLevel(nextLevel);
-                  saveUpgradeLevel(nextLevel);
-                  updateMessage(after);
-                  setPromptShownForLevel(nextLevel);
-                };
 
-                if (count < cost) {
+        {(() => {
+          const nextLevel = upgradeLevel + 1;
+          const nextLevelBig = BigInt(nextLevel);
+          const threshold = THRESHOLD_STEP * nextLevelBig;
+          const cost = BASE_UPGRADE_COST * (2n ** (nextLevelBig - 1n));
+          if (count >= threshold && count >= cost && promptShownForLevel < nextLevel) {
+            return (
+              <Pressable
+                onPress={() => {
+                  // same prompt flow as the effect; allow tapping image to trigger purchase
+                  const promptText = `Upgrade clicks-per-click by 10× (level ${nextLevel}) for a cost of ${cost.toString()} clicks?`;
+                  const doUpgrade = () => {
+                    const after = count >= cost ? count - cost : 0n;
+                    setCount(after);
+                    saveCount(after);
+                    setUpgradeLevel(nextLevel);
+                    saveUpgradeLevel(nextLevel);
+                    updateMessage(after);
+                    setPromptShownForLevel(nextLevel);
+                  };
+
+                  if (count < cost) {
+                    if (Platform.OS === 'web') {
+                      window.alert('Not enough clicks to purchase upgrade.');
+                    } else {
+                      Alert.alert('Not enough clicks', 'You do not have enough clicks to purchase this upgrade.');
+                    }
+                    return;
+                  }
+
                   if (Platform.OS === 'web') {
-                    window.alert('Not enough clicks to purchase upgrade.');
+                    if (window.confirm(promptText)) {
+                      doUpgrade();
+                    }
+                    // do NOT set promptShownForLevel on cancel
                   } else {
-                    Alert.alert('Not enough clicks', 'You do not have enough clicks to purchase this upgrade.');
+                    Alert.alert('Upgrade Offer', promptText, [
+                      { text: 'No', onPress: () => {}, style: 'cancel' },
+                      { text: 'Yes', onPress: doUpgrade }
+                    ]);
                   }
-                  return;
-                }
-
-                if (Platform.OS === 'web') {
-                  if (window.confirm(promptText)) {
-                    doUpgrade();
-                  }
-                  // do NOT set promptShownForLevel on cancel
-                } else {
-                  Alert.alert('Upgrade Offer', promptText, [
-                    { text: 'No', onPress: () => {}, style: 'cancel' },
-                    { text: 'Yes', onPress: doUpgrade }
-                  ]);
-                }
-              }}
-              style={{ marginTop: 12 }}
-            >
-              <Image
-                source={require('../assets/images/UPD.jpg')}
-                accessibilityLabel="Upgrade Offer"
-                contentFit="contain"
-                style={styles.upgradeOfferImage}
-              />
-            </Pressable>
-          );
-        }
-        return null;
-      })()}
+                }}
+                style={{ marginTop: 12 }}
+              >
+                <Image
+                  source={require('../assets/images/UPD.jpg')}
+                  accessibilityLabel="Upgrade Offer"
+                  contentFit="contain"
+                  style={styles.upgradeOfferImage}
+                />
+              </Pressable>
+            );
+          }
+          return null;
+        })()}
+      </ScrollView>
 
       <View style={styles.cornerLinks}>
         <Pressable 
@@ -329,15 +330,13 @@ export default function Index() {
 
         <Text>© 2026 Owen Baarck</Text>
       </View>
-    </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
     backgroundColor: "lightblue",
   },
 
