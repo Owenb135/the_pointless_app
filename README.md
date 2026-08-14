@@ -1,50 +1,42 @@
-# Welcome to your Expo app 👋
+# The Pointless App
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+A tiny React Native (Expo) clicker built by Owen.
 
-## Get started
+## Overview
+- Persistent click counter (uses BigInt for huge counts)
+- Progressive 10× upgrades every 1000 clicks; costs double each level
+- UPD.jpg used as the upgraded button (assets/images/UPD.jpg)
+- Auto-upgrade toggle to auto-purchase affordable upgrades
+- Secret music player: bundled track at `assets/music/music.mp3` unlocked by a 4-digit code stored in AsyncStorage as `music_code` (current hardcoded code: `5831`)
 
-1. Install dependencies
+## Quick start
+Requirements: Node.js, npm (or yarn), and optionally Expo CLI.
 
-   ```bash
-   npm install
-   ```
-
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+1. Install:
 
 ```bash
-npm run reset-project
+npm install
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+2. Start (web):
 
-## Learn more
+```bash
+npm start
+```
 
-To learn more about developing your project with Expo, look at the following resources:
+3. Start (device/emulator):
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+```bash
+npx expo start
+```
 
-## Join the community
+## Notes
+- To clear app storage: uninstall the app on device/emulator, or run `await AsyncStorage.clear()` from debug code.
+- Main app logic is in `app/index.tsx`.
+- Music file: `assets/music/music.mp3`.
 
-Join our community of developers creating universal apps.
+## Development tips
+- The click count is stored under key `click_count` and upgrades under `upgrade_level` in AsyncStorage.
+- If experimenting with very large numbers, BigInt is used to avoid precision loss.
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+License: MIT
