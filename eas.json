@@ -1,1 +1,15 @@
-{"build": { "development": { "developmentClient": true, "distribution": "internal", "android": { "buildType": "apk" } }, "preview": { "distribution": "internal", "android": { "buildType": "apk" } }, "production": { "android": { "buildType": "app-bundle" } } } }
+{
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal"
+    },
+    "preview": {},
+    "production": {},
+    "apk": {
+      "android": {
+        "buildType": "apk"
+      }
+    }
+  }
+}
