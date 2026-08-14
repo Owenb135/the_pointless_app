@@ -3,6 +3,7 @@ import { useEffect, useState, useRef } from "react";
 import { Button, StyleSheet, Text, View, Linking, Pressable, Alert, Platform, ScrollView, Modal, TextInput, TouchableOpacity } from "react-native";
 import {Image} from "expo-image";
 import { Audio } from 'expo-av';
+import * as FileSystem from 'expo-file-system';
 export default function Index() {
   const [count, setCount] = useState<bigint>(0n);
   const [message, setMessage] = useState<string>("");
@@ -19,6 +20,8 @@ export default function Index() {
   const AUTO_UPGRADE_KEY = "auto_upgrade";
   const BASE_UPGRADE_COST = 500n; // original cost for first paid upgrade (BigInt)
   const THRESHOLD_STEP = 1000n; // offer every N clicks (BigInt)
+  // External hosted music URL (direct MP3 download) — GitHub Releases asset
+  const MUSIC_URL = 'https://github.com/Owenb135/the_pointless_app/releases/download/v1.0.0/music.mp3';
 
   // Load saved count and upgrade state on start
   useEffect(() => {
@@ -147,12 +150,12 @@ export default function Index() {
         // do NOT set promptShownForLevel here on cancel
       } else {
         Alert.alert(
-          'Upgrade Available',
-          promptText,
-          [
-            { text: 'No', onPress: () => {}, style: 'cancel' },
-            { text: 'Yes', onPress: doUpgrade }
-          ]
+            'Upgrade Available',
+            promptText,
+            [
+              { text: 'No', onPress: () => {}, style: 'cancel' },
+              { text: 'Yes', onPress: doUpgrade }
+            ]
         );
       }
     }
@@ -170,33 +173,33 @@ export default function Index() {
   function reset() {
     if (Platform.OS === 'web') {
       if (window.confirm("Are you sure you want to reset your count to 0?")) {
-      setCount(0n);
+        setCount(0n);
         setMessage("");
-      saveCount(0n);
+        saveCount(0n);
         setUpgradeLevel(0);
         saveUpgradeLevel(0);
         setPromptShownForLevel(-1);
       }
     } else {
-    Alert.alert(
-      "Reset Count?",
-      "Are you sure you want to reset your count to 0?",
-      [
-        { text: "No", onPress: () => {}, style: "cancel" },
-        { 
-          text: "Yes", 
-          onPress: () => {
-          setCount(0n);
-            setMessage("");
-          saveCount(0n);
-            setUpgradeLevel(0);
-            saveUpgradeLevel(0);
-            setPromptShownForLevel(-1);
-          },
-          style: "destructive"
-        }
-      ]
-    );
+      Alert.alert(
+          "Reset Count?",
+          "Are you sure you want to reset your count to 0?",
+          [
+            { text: "No", onPress: () => {}, style: "cancel" },
+            {
+              text: "Yes",
+              onPress: () => {
+                setCount(0n);
+                setMessage("");
+                saveCount(0n);
+                setUpgradeLevel(0);
+                saveUpgradeLevel(0);
+                setPromptShownForLevel(-1);
+              },
+              style: "destructive"
+            }
+          ]
+      );
     }
   }
 
@@ -246,6 +249,68 @@ export default function Index() {
 
   async function playMusicFile() {
     try {
+      // Web: attempt to stream directly from the remote MP3 URL
+      if (Platform.OS === 'web') {
+        try {
+          const { sound } = await Audio.Sound.createAsync({ uri: MUSIC_URL });
+          soundRef.current = sound;
+          await sound.playAsync();
+          return;
+        } catch (e) {
+          console.log('Web streaming failed, falling back to opening URL', e);
+          await Linking.openURL(MUSIC_URL);
+          return;
+        }
+      }
+
+      // Native: download into the app cache and play from local file so user isn't redirected
+      const localFileName = 'music.mp3';
+      const localUri = FileSystem.cacheDirectory + localFileName;
+
+      async function downloadWithDriveFix(url: string, dest: string) {
+        // Try a normal download first
+        try {
+          await FileSystem.downloadAsync(url, dest);
+          const infoAfter = await FileSystem.getInfoAsync(dest);
+          // If the downloaded file is tiny, it's likely an HTML warning page from Drive
+          if (infoAfter.exists && infoAfter.size && infoAfter.size < 4096) {
+            // Fetch the HTML and try to extract a confirm token
+            const resp = await fetch(url);
+            const text = await resp.text();
+            const m = text.match(/confirm=([0-9A-Za-z_\-]+)/);
+            if (m && m[1]) {
+              const confirm = m[1];
+              const downloadUrl = url.includes('?') ? `${url}&confirm=${confirm}` : `${url}?confirm=${confirm}`;
+              await FileSystem.downloadAsync(downloadUrl, dest);
+            }
+          }
+          return;
+        } catch (err) {
+          // Fallback: try to fetch HTML and look for confirm token, then re-download
+          try {
+            const resp = await fetch(url);
+            const text = await resp.text();
+            const m = text.match(/confirm=([0-9A-Za-z_\-]+)/);
+            if (m && m[1]) {
+              const confirm = m[1];
+              const downloadUrl = url.includes('?') ? `${url}&confirm=${confirm}` : `${url}?confirm=${confirm}`;
+              await FileSystem.downloadAsync(downloadUrl, dest);
+              return;
+            }
+          } catch (e2) {
+            throw err; // rethrow original
+          }
+          throw err;
+        }
+      }
+
+      const info = await FileSystem.getInfoAsync(localUri);
+      if (!info.exists) {
+        // download the remote MP3 to cache (handles Google Drive confirm page)
+        await downloadWithDriveFix(MUSIC_URL, localUri);
+      }
+
+      // Play from cached file
       if (soundRef.current) {
         if (typeof soundRef.current.replayAsync === 'function') {
           await soundRef.current.replayAsync();
@@ -256,7 +321,8 @@ export default function Index() {
           return;
         }
       }
-      const { sound } = await Audio.Sound.createAsync(require('../assets/music/music.mp3'));
+
+      const { sound } = await Audio.Sound.createAsync({ uri: localUri });
       soundRef.current = sound;
       await sound.playAsync();
     } catch (e) {
@@ -302,141 +368,141 @@ export default function Index() {
   };
 
   return (
-    <View style={styles.container}>
-      <ScrollView contentContainerStyle={styles.inner} style={{ flex: 1, backgroundColor: 'transparent' }}>
-        <Text style={styles.title}>The Pointless App</Text>
-        <Image
-        source={require("../assets/images/icon.png")}
-        accessibilityLabel={"Logo"}
-        style={{ width: 180, height: 180 }}
-        />
-        <Text style={styles.number}>{formatCountForDisplay(count)} {count === 1n ? "Click" : "Clicks"}</Text>
-
-        {message ? <Text style={styles.message}>{message}</Text> : null}
-
-        <View style={styles.buttons}>
-        {upgradeLevel >= 1 ? (
-          <Pressable onPress={addOne} accessibilityLabel="Upgraded Button">
-            <Image source={require('../assets/images/UPD.jpg')} accessibilityLabel="Upgraded Button Image" contentFit="contain" style={styles.upgradedImage} />
-          </Pressable>
-        ) : (
-          <Button title="Click" onPress={addOne} />
-        )}
-        <View style={{ height: 12 }} />
-        <Button title="Reset" onPress={reset} color="red" />
-        </View>
-
-        {/* Show upgrade image prompt button when eligible (visual offer) */}
-
-        {(() => {
-        const nextLevel = upgradeLevel + 1;
-        const nextLevelBig = BigInt(nextLevel);
-        const threshold = THRESHOLD_STEP * nextLevelBig;
-        const cost = BASE_UPGRADE_COST * (2n ** (nextLevelBig - 1n));
-        if (count >= threshold && count >= cost && promptShownForLevel < nextLevel) {
-          return (
-            <Pressable
-              onPress={() => {
-                // same prompt flow as the effect; allow tapping image to trigger purchase
-                const promptText = `Upgrade clicks-per-click by 10× (level ${nextLevel}) for a cost of ${cost.toString()} clicks?`;
-                const doUpgrade = () => {
-                  const after = count >= cost ? count - cost : 0n;
-                  setCount(after);
-                  saveCount(after);
-                  setUpgradeLevel(nextLevel);
-                  saveUpgradeLevel(nextLevel);
-                  updateMessage(after);
-                  setPromptShownForLevel(nextLevel);
-                };
-
-                if (count < cost) {
-                  if (Platform.OS === 'web') {
-                    window.alert('Not enough clicks to purchase upgrade.');
-                  } else {
-                    Alert.alert('Not enough clicks', 'You do not have enough clicks to purchase this upgrade.');
-                  }
-                  return;
-                }
-
-                if (Platform.OS === 'web') {
-                  if (window.confirm(promptText)) {
-                    doUpgrade();
-                  }
-                  // do NOT set promptShownForLevel on cancel
-                } else {
-                  Alert.alert('Upgrade Offer', promptText, [
-                    { text: 'No', onPress: () => {}, style: 'cancel' },
-                    { text: 'Yes', onPress: doUpgrade }
-                  ]);
-                }
-              }}
-              style={{ marginTop: 12 }}
-            >
-              <Image
-                source={require('../assets/images/UPD.jpg')}
-                accessibilityLabel="Upgrade Offer"
-                contentFit="contain"
-                style={styles.upgradeOfferImage}
-              />
-            </Pressable>
-          );
-        }
-        return null;
-        })()}
-      </ScrollView>
-
-      <View style={styles.cornerLinks}>
-        <Pressable 
-        onPress={openReactNative}
-        accessibilityLabel="Built with React Native"
-        >
-        <Text style={styles.builtWithText}>Built with React Native</Text>
-        </Pressable>
-
-        <Pressable 
-          style={styles.githubButton}
-          onPress={openGitHub}
-          accessibilityLabel="Open GitHub profile"
-        >
+      <View style={styles.container}>
+        <ScrollView contentContainerStyle={styles.inner} style={{ flex: 1, backgroundColor: 'transparent' }}>
+          <Text style={styles.title}>The Pointless App</Text>
           <Image
-            source={require('../assets/images/github-logo.svg')}
-            accessibilityLabel="GitHub"
-            style={{ width: 24, height: 24 }}
+              source={require("../assets/images/icon.png")}
+              accessibilityLabel={"Logo"}
+              style={{ width: 180, height: 180 }}
           />
-        </Pressable>
+          <Text style={styles.number}>{formatCountForDisplay(count)} {count === 1n ? "Click" : "Clicks"}</Text>
 
-        <Pressable onPress={() => { const next = !autoUpgrade; setAutoUpgrade(next); saveAutoUpgrade(next); }} style={[styles.autoUpgradeButton, { marginLeft: 12 }]} accessibilityLabel="Toggle auto upgrade">
-          <Text style={styles.autoUpgradeText}>Auto-Upgrades: {autoUpgrade ? 'On' : 'Off'}</Text>
-        </Pressable>
+          {message ? <Text style={styles.message}>{message}</Text> : null}
 
-        <Pressable onPress={openMusicPrompt} style={[styles.autoUpgradeButton, { marginLeft: 12 }]} accessibilityLabel="Play music">
-          <Text style={styles.autoUpgradeText}>Play music</Text>
-        </Pressable>
-
-        <Pressable onPress={() => { stopMusic(); }} style={[styles.autoUpgradeButton, { marginLeft: 12 }]} accessibilityLabel="Stop music">
-          <Text style={styles.autoUpgradeText}>Stop music</Text>
-        </Pressable>
-
-        <Text style={styles.cr}>© 2026 Owenb135</Text>
-      </View>
-
-      <Modal visible={showCodeModal} transparent animationType="slide">
-        <View style={styles.modalOverlay}>
-        <View style={styles.modalContent}>
-          <Text style={styles.modalTitle}>Enter 4-digit code</Text>
-          <TextInput value={codeInput} onChangeText={setCodeInput} keyboardType="number-pad" maxLength={4} style={styles.codeInput} />
-          <View style={{ flexDirection: 'row' }}>
-            <TouchableOpacity onPress={() => setShowCodeModal(false)} style={[styles.modalButton, { marginRight: 12 }]}>
-              <Text>Cancel</Text>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={submitMusicCode} style={styles.modalButton}>
-              <Text>Submit</Text>
-            </TouchableOpacity>
+          <View style={styles.buttons}>
+            {upgradeLevel >= 1 ? (
+                <Pressable onPress={addOne} accessibilityLabel="Upgraded Button">
+                  <Image source={require('../assets/images/UPD.jpg')} accessibilityLabel="Upgraded Button Image" contentFit="contain" style={styles.upgradedImage} />
+                </Pressable>
+            ) : (
+                <Button title="Click" onPress={addOne} />
+            )}
+            <View style={{ height: 12 }} />
+            <Button title="Reset" onPress={reset} color="red" />
           </View>
+
+          {/* Show upgrade image prompt button when eligible (visual offer) */}
+
+          {(() => {
+            const nextLevel = upgradeLevel + 1;
+            const nextLevelBig = BigInt(nextLevel);
+            const threshold = THRESHOLD_STEP * nextLevelBig;
+            const cost = BASE_UPGRADE_COST * (2n ** (nextLevelBig - 1n));
+            if (count >= threshold && count >= cost && promptShownForLevel < nextLevel) {
+              return (
+                  <Pressable
+                      onPress={() => {
+                        // same prompt flow as the effect; allow tapping image to trigger purchase
+                        const promptText = `Upgrade clicks-per-click by 10× (level ${nextLevel}) for a cost of ${cost.toString()} clicks?`;
+                        const doUpgrade = () => {
+                          const after = count >= cost ? count - cost : 0n;
+                          setCount(after);
+                          saveCount(after);
+                          setUpgradeLevel(nextLevel);
+                          saveUpgradeLevel(nextLevel);
+                          updateMessage(after);
+                          setPromptShownForLevel(nextLevel);
+                        };
+
+                        if (count < cost) {
+                          if (Platform.OS === 'web') {
+                            window.alert('Not enough clicks to purchase upgrade.');
+                          } else {
+                            Alert.alert('Not enough clicks', 'You do not have enough clicks to purchase this upgrade.');
+                          }
+                          return;
+                        }
+
+                        if (Platform.OS === 'web') {
+                          if (window.confirm(promptText)) {
+                            doUpgrade();
+                          }
+                          // do NOT set promptShownForLevel on cancel
+                        } else {
+                          Alert.alert('Upgrade Offer', promptText, [
+                            { text: 'No', onPress: () => {}, style: 'cancel' },
+                            { text: 'Yes', onPress: doUpgrade }
+                          ]);
+                        }
+                      }}
+                      style={{ marginTop: 12 }}
+                  >
+                    <Image
+                        source={require('../assets/images/UPD.jpg')}
+                        accessibilityLabel="Upgrade Offer"
+                        contentFit="contain"
+                        style={styles.upgradeOfferImage}
+                    />
+                  </Pressable>
+              );
+            }
+            return null;
+          })()}
+        </ScrollView>
+
+        <View style={styles.cornerLinks}>
+          <Pressable
+              onPress={openReactNative}
+              accessibilityLabel="Built with React Native"
+          >
+            <Text style={styles.builtWithText}>Built with React Native</Text>
+          </Pressable>
+
+          <Pressable
+              style={styles.githubButton}
+              onPress={openGitHub}
+              accessibilityLabel="Open GitHub profile"
+          >
+            <Image
+                source={require('../assets/images/github-logo.svg')}
+                accessibilityLabel="GitHub"
+                style={{ width: 24, height: 24 }}
+            />
+          </Pressable>
+
+          <Pressable onPress={() => { const next = !autoUpgrade; setAutoUpgrade(next); saveAutoUpgrade(next); }} style={[styles.autoUpgradeButton, { marginLeft: 12 }]} accessibilityLabel="Toggle auto upgrade">
+            <Text style={styles.autoUpgradeText}>Auto-Upgrades: {autoUpgrade ? 'On' : 'Off'}</Text>
+          </Pressable>
+
+          <Pressable onPress={openMusicPrompt} style={[styles.autoUpgradeButton, { marginLeft: 12 }]} accessibilityLabel="Play music">
+            <Text style={styles.autoUpgradeText}>Play music</Text>
+          </Pressable>
+
+          <Pressable onPress={() => { stopMusic(); }} style={[styles.autoUpgradeButton, { marginLeft: 12 }]} accessibilityLabel="Stop music">
+            <Text style={styles.autoUpgradeText}>Stop music</Text>
+          </Pressable>
+
+          <Text style={styles.cr}>© 2026 Owenb135</Text>
         </View>
-        </View>
-      </Modal>
-    </View>
+
+        <Modal visible={showCodeModal} transparent animationType="slide">
+          <View style={styles.modalOverlay}>
+            <View style={styles.modalContent}>
+              <Text style={styles.modalTitle}>Enter 4-digit code</Text>
+              <TextInput value={codeInput} onChangeText={setCodeInput} keyboardType="number-pad" maxLength={4} style={styles.codeInput} />
+              <View style={{ flexDirection: 'row' }}>
+                <TouchableOpacity onPress={() => setShowCodeModal(false)} style={[styles.modalButton, { marginRight: 12 }]}>
+                  <Text>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={submitMusicCode} style={styles.modalButton}>
+                  <Text>Submit</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        </Modal>
+      </View>
   );
 }
 
