@@ -421,22 +421,6 @@ export default function Index() {
           <Text style={styles.autoUpgradeText}>Stop music</Text>
         </Pressable>
 
-        <Pressable onPress={async () => {
-            try {
-              const code = await AsyncStorage.getItem('music_code');
-              if (Platform.OS === 'web') {
-                window.alert(code ? `Music code: ${code}` : 'No music code found');
-              } else {
-                Alert.alert('Music code', code ?? 'No music code found');
-              }
-            } catch (e) {
-              if (Platform.OS === 'web') window.alert('Failed to read code');
-              else Alert.alert('Error', 'Failed to read music code');
-            }
-          }} style={[styles.autoUpgradeButton, { marginLeft: 12 }]} accessibilityLabel="Reveal music code">
-          <Text style={styles.autoUpgradeText}>Reveal code</Text>
-        </Pressable>
-
         <Text>© 2026 Owen Baarck</Text>
       </View>
 
