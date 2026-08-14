@@ -149,7 +149,7 @@ export default function Index() {
       <View style={styles.buttons}>
         {upgraded ? (
           <Pressable onPress={addOne} accessibilityLabel="Upgraded Button">
-            <Image source={require('../assets/images/UPD.jpg')} accessibilityLabel="Upgraded Button Image" style={{ width: 140, height: 140, borderRadius: 12 }} />
+            <Image source={require('../assets/images/UPD.jpg')} accessibilityLabel="Upgraded Button Image" contentFit="contain" style={styles.upgradedImage} />
           </Pressable>
         ) : (
           <Button title="Click" onPress={addOne} />
@@ -182,7 +182,8 @@ export default function Index() {
           <Image
             source={require('../assets/images/UPD.jpg')}
             accessibilityLabel="Upgrade Offer"
-            style={{ width: 120, height: 120, borderRadius: 8 }}
+            contentFit="contain"
+            style={styles.upgradeOfferImage}
           />
         </Pressable>
       ) : null}
@@ -273,5 +274,17 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 16,
     fontWeight: '600',
+  },
+
+  upgradedImage: {
+    width: 360,
+    height: 200,
+    borderRadius: 12,
+  },
+
+  upgradeOfferImage: {
+    width: 320,
+    height: 160,
+    borderRadius: 8,
   },
 });
