@@ -233,17 +233,13 @@ export default function Index() {
       try {
         const saved = await AsyncStorage.getItem('music_code');
         if (saved) {
-        setMusicCode(saved);
+          setMusicCode(saved);
         } else {
-        const gen = (Math.floor(Math.random() * 9000) + 1000).toString();
-        await AsyncStorage.setItem('music_code', gen);
-        setMusicCode(gen);
-        // show the user the code once
-        if (Platform.OS === 'web') {
-          window.alert(`Your music unlock code is: ${gen}`);
-        } else {
-          Alert.alert('Music Code', `Your music unlock code is: ${gen}`);
-        }
+          // Pre-generated code (kept out of the UI). This is generated once here.
+          const gen = '5831';
+          await AsyncStorage.setItem('music_code', gen);
+          setMusicCode(gen);
+          // Do NOT display the code in the app UI (user requested it only in chat).
         }
       } catch (e) {
         console.log('Failed to load/generate music code');
@@ -255,9 +251,12 @@ export default function Index() {
   async function playMusicFile() {
     try {
       if (soundRef.current) {
-        // if already loaded, replay if possible
         if (typeof soundRef.current.replayAsync === 'function') {
           await soundRef.current.replayAsync();
+          return;
+        }
+        if (typeof soundRef.current.playAsync === 'function') {
+          await soundRef.current.playAsync();
           return;
         }
       }
@@ -268,6 +267,17 @@ export default function Index() {
       console.log('Failed to play music', e);
       if (Platform.OS === 'web') window.alert('Failed to play music');
       else Alert.alert('Playback error', 'Failed to play music');
+    }
+  }
+
+  async function stopMusic() {
+    try {
+      if (!soundRef.current) return;
+      if (typeof soundRef.current.stopAsync === 'function') await soundRef.current.stopAsync();
+      if (typeof soundRef.current.unloadAsync === 'function') await soundRef.current.unloadAsync();
+      soundRef.current = null;
+    } catch (e) {
+      console.log('Failed to stop music', e);
     }
   }
 
@@ -316,10 +326,8 @@ export default function Index() {
         ) : (
           <Button title="Click" onPress={addOne} />
         )}
+        <View style={{ height: 12 }} />
         <Button title="Reset" onPress={reset} color="red" />
-
-        {/* New music play button */}
-        <Button title="Play Secret Track" onPress={openMusicPrompt} />
         </View>
 
         {/* Show upgrade image prompt button when eligible (visual offer) */}
@@ -403,6 +411,14 @@ export default function Index() {
 
         <Pressable onPress={() => { const next = !autoUpgrade; setAutoUpgrade(next); saveAutoUpgrade(next); }} style={styles.autoUpgradeButton} accessibilityLabel="Toggle auto upgrade">
           <Text style={styles.autoUpgradeText}>Auto-Upgrades: {autoUpgrade ? 'On' : 'Off'}</Text>
+        </Pressable>
+
+        <Pressable onPress={openMusicPrompt} style={[styles.autoUpgradeButton, { marginLeft: 8 }]} accessibilityLabel="Play music">
+          <Text style={styles.autoUpgradeText}>Play music</Text>
+        </Pressable>
+
+        <Pressable onPress={() => { stopMusic(); }} style={[styles.autoUpgradeButton, { marginLeft: 8 }]} accessibilityLabel="Stop music">
+          <Text style={styles.autoUpgradeText}>Stop music</Text>
         </Pressable>
 
         <Text>© 2026 Owen Baarck</Text>
