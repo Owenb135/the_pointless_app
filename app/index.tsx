@@ -6,15 +6,16 @@ import {Image} from "expo-image";
 export default function Index() {
   const [count, setCount] = useState<number>(0);
   const [message, setMessage] = useState<string>("");
-  const [upgraded, setUpgraded] = useState<boolean>(false);
-  const [upgradePromptShown, setUpgradePromptShown] = useState<boolean>(false);
-  // second upgrade: increase from 5 -> 10 clicks per click
-  const [secondUpgraded, setSecondUpgraded] = useState<boolean>(false);
-  const [secondUpgradePromptShown, setSecondUpgradePromptShown] = useState<boolean>(false);
+
+  // Numeric upgrade level: 0 = base (1 click), 1 => 10x, 2 => 100x, etc.
+  const [upgradeLevel, setUpgradeLevel] = useState<number>(0);
+  // Track which target level prompt has been shown to avoid repeated prompts
+  const [promptShownForLevel, setPromptShownForLevel] = useState<number>(-1);
 
   const STORAGE_KEY = "click_count";
-  const UPGRADE_KEY = "upgraded";
-  const UPGRADE2_KEY = "upgraded2";
+  const UPGRADE_LEVEL_KEY = "upgrade_level";
+  const BASE_UPGRADE_COST = 500; // original cost for first paid upgrade
+  const THRESHOLD_STEP = 1000; // offer every N clicks
 
   // Load saved count and upgrade state on start
   useEffect(() => {
@@ -27,13 +28,10 @@ export default function Index() {
       if (saved !== null) {
         setCount(parseInt(saved));
       }
-      const savedUpgraded = await AsyncStorage.getItem(UPGRADE_KEY);
-      if (savedUpgraded !== null) {
-        setUpgraded(savedUpgraded === "true");
-      }
-      const savedUpgraded2 = await AsyncStorage.getItem(UPGRADE2_KEY);
-      if (savedUpgraded2 !== null) {
-        setSecondUpgraded(savedUpgraded2 === "true");
+      const savedLevel = await AsyncStorage.getItem(UPGRADE_LEVEL_KEY);
+      if (savedLevel !== null) {
+        const lvl = parseInt(savedLevel) || 0;
+        setUpgradeLevel(lvl);
       }
     } catch (e) {
       console.log("Failed to load state");
@@ -48,19 +46,11 @@ export default function Index() {
     }
   }
 
-  async function saveUpgraded(flag: boolean) {
+  async function saveUpgradeLevel(lvl: number) {
     try {
-      await AsyncStorage.setItem(UPGRADE_KEY, flag ? "true" : "false");
+      await AsyncStorage.setItem(UPGRADE_LEVEL_KEY, lvl.toString());
     } catch (e) {
-      console.log("Failed to save upgrade state");
-    }
-  }
-
-  async function saveSecondUpgraded(flag: boolean) {
-    try {
-      await AsyncStorage.setItem(UPGRADE2_KEY, flag ? "true" : "false");
-    } catch (e) {
-      console.log("Failed to save second upgrade state");
+      console.log("Failed to save upgrade level");
     }
   }
 
@@ -80,65 +70,54 @@ export default function Index() {
     }
   }
 
-  // Prompt the user once when they reach 1000 clicks and are not upgraded
+  // Generalized prompt for the next upgrade level (every THRESHOLD_STEP clicks)
   useEffect(() => {
-    if (count >= 1000 && !upgraded && !upgradePromptShown) {
-      setUpgradePromptShown(true);
-      // Use Alert so behavior works on native and web (web will fallback to confirm in reset)
-      if (Platform.OS === 'web') {
-        if (window.confirm("Congrats, would you like to upgrade your button?")) {
-          setUpgraded(true);
-          saveUpgraded(true);
-        }
-      } else {
-        Alert.alert(
-          "Congrats!",
-          "Would you like to upgrade your button?",
-          [
-            { text: "No", onPress: () => {}, style: "cancel" },
-            { text: "Yes", onPress: () => { setUpgraded(true); saveUpgraded(true); } }
-          ]
-        );
-      }
-    }
-  }, [count, upgraded, upgradePromptShown]);
+    const nextLevel = upgradeLevel + 1;
+    const threshold = THRESHOLD_STEP * nextLevel;
+    if (count >= threshold && promptShownForLevel < nextLevel) {
+      setPromptShownForLevel(nextLevel);
+      const cost = BASE_UPGRADE_COST * Math.pow(2, nextLevel - 1); // cost doubles each level
 
-  // Prompt for 2nd upgrade at 2000 clicks (requires first upgrade)
-  useEffect(() => {
-    if (count >= 2000 && upgraded && !secondUpgraded && !secondUpgradePromptShown) {
-      setSecondUpgradePromptShown(true);
+      const doUpgrade = () => {
+        if (count < cost) {
+          // Not enough clicks to pay, show simple alert/confirm
+          if (Platform.OS === 'web') {
+            window.alert('Not enough clicks to purchase upgrade.');
+          } else {
+            Alert.alert('Not enough clicks', 'You do not have enough clicks to purchase this upgrade.');
+          }
+          return;
+        }
+        const after = Math.max(0, count - cost);
+        setCount(after);
+        saveCount(after);
+        setUpgradeLevel(nextLevel);
+        saveUpgradeLevel(nextLevel);
+        updateMessage(after);
+      };
+
+      const promptText = `Upgrade clicks-per-click by 10× (level ${nextLevel}) for a cost of ${cost} clicks?`;
+
       if (Platform.OS === 'web') {
-        if (window.confirm("Upgrade clicks-per-click to 10 for a cost of 500 clicks?")) {
-          // subtract 500 clicks as cost
-          const after = Math.max(0, count - 500);
-          setCount(after);
-          saveCount(after);
-          setSecondUpgraded(true);
-          saveSecondUpgraded(true);
-          updateMessage(after);
+        if (window.confirm(promptText)) {
+          doUpgrade();
         }
       } else {
         Alert.alert(
-          "Upgrade Available",
-          "Upgrade clicks-per-click to 10 for a cost of 500 clicks?",
+          'Upgrade Available',
+          promptText,
           [
-            { text: "No", onPress: () => {}, style: "cancel" },
-            { text: "Yes", onPress: () => {
-                const after = Math.max(0, count - 500);
-                setCount(after);
-                saveCount(after);
-                setSecondUpgraded(true);
-                saveSecondUpgraded(true);
-                updateMessage(after);
-              } }
+            { text: 'No', onPress: () => {}, style: 'cancel' },
+            { text: 'Yes', onPress: doUpgrade }
           ]
         );
       }
     }
-  }, [count, upgraded, secondUpgraded, secondUpgradePromptShown]);
+  }, [count, upgradeLevel, promptShownForLevel]);
 
   function addOne() {
-    const increment = secondUpgraded ? 10 : upgraded ? 5 : 1;
+    // clicks per click = 10^upgradeLevel (1, 10, 100, ...)
+    const increment = Math.pow(10, upgradeLevel);
     const newCount = count + increment;
     setCount(newCount);
     saveCount(newCount);
@@ -151,11 +130,10 @@ export default function Index() {
         setCount(0);
         setMessage("");
         saveCount(0);
-        setUpgraded(false);
-        saveUpgraded(false);
-      setSecondUpgraded(false);
-      saveSecondUpgraded(false);
-    }
+        setUpgradeLevel(0);
+        saveUpgradeLevel(0);
+        setPromptShownForLevel(-1);
+      }
     } else {
     Alert.alert(
       "Reset Count?",
@@ -168,10 +146,9 @@ export default function Index() {
             setCount(0);
             setMessage("");
             saveCount(0);
-            setUpgraded(false);
-            saveUpgraded(false);
-            setSecondUpgraded(false);
-            saveSecondUpgraded(false);
+            setUpgradeLevel(0);
+            saveUpgradeLevel(0);
+            setPromptShownForLevel(-1);
           },
           style: "destructive"
         }
@@ -201,7 +178,7 @@ export default function Index() {
       {message ? <Text style={styles.message}>{message}</Text> : null}
 
       <View style={styles.buttons}>
-        {upgraded ? (
+        {upgradeLevel >= 1 ? (
           <Pressable onPress={addOne} accessibilityLabel="Upgraded Button">
             <Image source={require('../assets/images/UPD.jpg')} accessibilityLabel="Upgraded Button Image" contentFit="contain" style={styles.upgradedImage} />
           </Pressable>
@@ -211,36 +188,59 @@ export default function Index() {
         <Button title="Reset" onPress={reset} color="red" />
       </View>
 
-      {/* Show upgrade image prompt button when eligible and not yet upgraded */}
-      {count >= 1000 && !upgraded ? (
-        <Pressable
-          onPress={() => {
-            if (Platform.OS === 'web') {
-              if (window.confirm("Congrats, would you like to upgrade your button?")) {
-                setUpgraded(true);
-                saveUpgraded(true);
-              }
-            } else {
-              Alert.alert(
-                "Congrats!",
-                "Would you like to upgrade your button?",
-                [
-                  { text: "No", onPress: () => {}, style: "cancel" },
-                  { text: "Yes", onPress: () => { setUpgraded(true); saveUpgraded(true); } }
-                ]
-              );
-            }
-          }}
-          style={{ marginTop: 12 }}
-        >
-          <Image
-            source={require('../assets/images/UPD.jpg')}
-            accessibilityLabel="Upgrade Offer"
-            contentFit="contain"
-            style={styles.upgradeOfferImage}
-          />
-        </Pressable>
-      ) : null}
+      {/* Show upgrade image prompt button when eligible (visual offer) */}
+      {(() => {
+        const nextLevel = upgradeLevel + 1;
+        const threshold = THRESHOLD_STEP * nextLevel;
+        const cost = BASE_UPGRADE_COST * Math.pow(2, nextLevel - 1);
+        if (count >= threshold && promptShownForLevel < nextLevel) {
+          return (
+            <Pressable
+              onPress={() => {
+                // same prompt flow as the effect; allow tapping image to trigger purchase
+                const promptText = `Upgrade clicks-per-click by 10× (level ${nextLevel}) for a cost of ${cost} clicks?`;
+                const doUpgrade = () => {
+                  if (count < cost) {
+                    if (Platform.OS === 'web') {
+                      window.alert('Not enough clicks to purchase upgrade.');
+                    } else {
+                      Alert.alert('Not enough clicks', 'You do not have enough clicks to purchase this upgrade.');
+                    }
+                    return;
+                  }
+                  const after = Math.max(0, count - cost);
+                  setCount(after);
+                  saveCount(after);
+                  setUpgradeLevel(nextLevel);
+                  saveUpgradeLevel(nextLevel);
+                  updateMessage(after);
+                  setPromptShownForLevel(nextLevel);
+                };
+
+                if (Platform.OS === 'web') {
+                  if (window.confirm(promptText)) {
+                    doUpgrade();
+                  }
+                } else {
+                  Alert.alert('Upgrade Offer', promptText, [
+                    { text: 'No', onPress: () => {}, style: 'cancel' },
+                    { text: 'Yes', onPress: doUpgrade }
+                  ]);
+                }
+              }}
+              style={{ marginTop: 12 }}
+            >
+              <Image
+                source={require('../assets/images/UPD.jpg')}
+                accessibilityLabel="Upgrade Offer"
+                contentFit="contain"
+                style={styles.upgradeOfferImage}
+              />
+            </Pressable>
+          );
+        }
+        return null;
+      })()}
 
       <View style={styles.cornerLinks}>
         <Pressable 
