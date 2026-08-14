@@ -417,10 +417,9 @@ export default function Index() {
           <Text style={styles.autoUpgradeText}>Stop music</Text>
         </Pressable>
 
-        <Text>© 2026 Owen Baarck</Text>
+        <Text style={styles.cr}>© 2026 Owenb135</Text>
       </View>
 
-      {/* Modal for code entry on native */}
       <Modal visible={showCodeModal} transparent animationType="slide">
         <View style={styles.modalOverlay}>
         <View style={styles.modalContent}>
@@ -445,6 +444,10 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: "lightblue",
+  },
+  cr : {
+    marginLeft: 3,
+    fontSize: 13,
   },
 
   title: {
@@ -491,7 +494,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '500',
     textDecorationLine: 'underline',
-    marginRight: 12,
+    marginRight: 2,
   },
 
   githubButton: {
