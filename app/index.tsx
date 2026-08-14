@@ -8,9 +8,13 @@ export default function Index() {
   const [message, setMessage] = useState<string>("");
   const [upgraded, setUpgraded] = useState<boolean>(false);
   const [upgradePromptShown, setUpgradePromptShown] = useState<boolean>(false);
+  // second upgrade: increase from 5 -> 10 clicks per click
+  const [secondUpgraded, setSecondUpgraded] = useState<boolean>(false);
+  const [secondUpgradePromptShown, setSecondUpgradePromptShown] = useState<boolean>(false);
 
   const STORAGE_KEY = "click_count";
   const UPGRADE_KEY = "upgraded";
+  const UPGRADE2_KEY = "upgraded2";
 
   // Load saved count and upgrade state on start
   useEffect(() => {
@@ -26,6 +30,10 @@ export default function Index() {
       const savedUpgraded = await AsyncStorage.getItem(UPGRADE_KEY);
       if (savedUpgraded !== null) {
         setUpgraded(savedUpgraded === "true");
+      }
+      const savedUpgraded2 = await AsyncStorage.getItem(UPGRADE2_KEY);
+      if (savedUpgraded2 !== null) {
+        setSecondUpgraded(savedUpgraded2 === "true");
       }
     } catch (e) {
       console.log("Failed to load state");
@@ -45,6 +53,14 @@ export default function Index() {
       await AsyncStorage.setItem(UPGRADE_KEY, flag ? "true" : "false");
     } catch (e) {
       console.log("Failed to save upgrade state");
+    }
+  }
+
+  async function saveSecondUpgraded(flag: boolean) {
+    try {
+      await AsyncStorage.setItem(UPGRADE2_KEY, flag ? "true" : "false");
+    } catch (e) {
+      console.log("Failed to save second upgrade state");
     }
   }
 
@@ -87,8 +103,42 @@ export default function Index() {
     }
   }, [count, upgraded, upgradePromptShown]);
 
+  // Prompt for 2nd upgrade at 2000 clicks (requires first upgrade)
+  useEffect(() => {
+    if (count >= 2000 && upgraded && !secondUpgraded && !secondUpgradePromptShown) {
+      setSecondUpgradePromptShown(true);
+      if (Platform.OS === 'web') {
+        if (window.confirm("Upgrade clicks-per-click to 10 for a cost of 500 clicks?")) {
+          // subtract 500 clicks as cost
+          const after = Math.max(0, count - 500);
+          setCount(after);
+          saveCount(after);
+          setSecondUpgraded(true);
+          saveSecondUpgraded(true);
+          updateMessage(after);
+        }
+      } else {
+        Alert.alert(
+          "Upgrade Available",
+          "Upgrade clicks-per-click to 10 for a cost of 500 clicks?",
+          [
+            { text: "No", onPress: () => {}, style: "cancel" },
+            { text: "Yes", onPress: () => {
+                const after = Math.max(0, count - 500);
+                setCount(after);
+                saveCount(after);
+                setSecondUpgraded(true);
+                saveSecondUpgraded(true);
+                updateMessage(after);
+              } }
+          ]
+        );
+      }
+    }
+  }, [count, upgraded, secondUpgraded, secondUpgradePromptShown]);
+
   function addOne() {
-    const increment = upgraded ? 5 : 1;
+    const increment = secondUpgraded ? 10 : upgraded ? 5 : 1;
     const newCount = count + increment;
     setCount(newCount);
     saveCount(newCount);
@@ -103,26 +153,30 @@ export default function Index() {
         saveCount(0);
         setUpgraded(false);
         saveUpgraded(false);
-      }
+      setSecondUpgraded(false);
+      saveSecondUpgraded(false);
+    }
     } else {
-      Alert.alert(
-        "Reset Count?",
-        "Are you sure you want to reset your count to 0?",
-        [
-          { text: "No", onPress: () => {}, style: "cancel" },
-          { 
-            text: "Yes", 
-            onPress: () => {
-              setCount(0);
-              setMessage("");
-              saveCount(0);
-              setUpgraded(false);
-              saveUpgraded(false);
-            },
-            style: "destructive"
-          }
-        ]
-      );
+    Alert.alert(
+      "Reset Count?",
+      "Are you sure you want to reset your count to 0?",
+      [
+        { text: "No", onPress: () => {}, style: "cancel" },
+        { 
+          text: "Yes", 
+          onPress: () => {
+            setCount(0);
+            setMessage("");
+            saveCount(0);
+            setUpgraded(false);
+            saveUpgraded(false);
+            setSecondUpgraded(false);
+            saveSecondUpgraded(false);
+          },
+          style: "destructive"
+        }
+      ]
+    );
     }
   }
 
