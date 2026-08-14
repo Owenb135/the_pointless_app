@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useEffect, useState } from "react";
-import { Button, StyleSheet, Text, View, Linking, Pressable, Alert, Platform } from "react-native";
+import { Button, StyleSheet, Text, View, Linking, Pressable, Alert, Platform, ScrollView } from "react-native";
 import {Image} from "expo-image";
 
 export default function Index() {
@@ -11,9 +11,12 @@ export default function Index() {
   const [upgradeLevel, setUpgradeLevel] = useState<number>(0);
   // Track which target level prompt has been shown to avoid repeated prompts
   const [promptShownForLevel, setPromptShownForLevel] = useState<number>(-1);
+  // auto-upgrade toggle
+  const [autoUpgrade, setAutoUpgrade] = useState<boolean>(false);
 
   const STORAGE_KEY = "click_count";
   const UPGRADE_LEVEL_KEY = "upgrade_level";
+  const AUTO_UPGRADE_KEY = "auto_upgrade";
   const BASE_UPGRADE_COST = 500n; // original cost for first paid upgrade (BigInt)
   const THRESHOLD_STEP = 1000n; // offer every N clicks (BigInt)
 
@@ -38,6 +41,10 @@ export default function Index() {
         const lvl = parseInt(savedLevel, 10) || 0;
         setUpgradeLevel(lvl);
       }
+      const savedAuto = await AsyncStorage.getItem(AUTO_UPGRADE_KEY);
+      if (savedAuto !== null) {
+        setAutoUpgrade(savedAuto === 'true');
+      }
     } catch (e) {
       console.log("Failed to load state");
     }
@@ -56,6 +63,14 @@ export default function Index() {
       await AsyncStorage.setItem(UPGRADE_LEVEL_KEY, lvl.toString());
     } catch (e) {
       console.log("Failed to save upgrade level");
+    }
+  }
+
+  async function saveAutoUpgrade(flag: boolean) {
+    try {
+      await AsyncStorage.setItem(AUTO_UPGRADE_KEY, flag ? 'true' : 'false');
+    } catch (e) {
+      console.log('Failed to save auto-upgrade');
     }
   }
 
@@ -78,8 +93,37 @@ export default function Index() {
   // Generalized prompt for the next upgrade level (every THRESHOLD_STEP clicks)
   useEffect(() => {
     const nextLevel = upgradeLevel + 1;
-    const threshold = THRESHOLD_STEP * BigInt(nextLevel);
-    const cost = BASE_UPGRADE_COST * (2n ** BigInt(nextLevel - 1)); // cost doubles each level (BigInt)
+    const nextLevelBig = BigInt(nextLevel);
+    const threshold = THRESHOLD_STEP * nextLevelBig;
+    const cost = BASE_UPGRADE_COST * (2n ** (nextLevelBig - 1n)); // cost doubles each level (BigInt)
+
+    // Auto-upgrade: buy as many levels as affordable meeting their thresholds
+    if (autoUpgrade) {
+      let currLevel = upgradeLevel;
+      let currCount = count;
+      let bought = 0;
+      while (true) {
+        const nl = currLevel + 1;
+        const nlBig = BigInt(nl);
+        const thr = THRESHOLD_STEP * nlBig;
+        const cst = BASE_UPGRADE_COST * (2n ** (nlBig - 1n));
+        if (currCount >= thr && currCount >= cst) {
+          currCount = currCount - cst;
+          currLevel = nl;
+          bought++;
+          continue;
+        }
+        break;
+      }
+      if (bought > 0) {
+        setCount(currCount);
+        saveCount(currCount);
+        setUpgradeLevel(currLevel);
+        saveUpgradeLevel(currLevel);
+        updateMessage(currCount);
+      }
+      return; // don't fall through to prompt UI when auto-upgrading
+    }
 
     // Only prompt if user has reached the threshold AND can afford the cost
     if (count >= threshold && count >= cost && promptShownForLevel < nextLevel) {
@@ -90,28 +134,29 @@ export default function Index() {
         setUpgradeLevel(nextLevel);
         saveUpgradeLevel(nextLevel);
         updateMessage(after);
+        // mark as prompted only after purchase so cancelling doesn't block future prompts
+        setPromptShownForLevel(nextLevel);
       };
 
       const promptText = `Upgrade clicks-per-click by 10× (level ${nextLevel}) for a cost of ${cost.toString()} clicks?`;
 
       if (Platform.OS === 'web') {
-        // show once; mark prompted regardless of answer to avoid repeat spamming
         if (window.confirm(promptText)) {
           doUpgrade();
         }
-        setPromptShownForLevel(nextLevel);
+        // do NOT set promptShownForLevel here on cancel
       } else {
         Alert.alert(
           'Upgrade Available',
           promptText,
           [
-            { text: 'No', onPress: () => { setPromptShownForLevel(nextLevel); }, style: 'cancel' },
-            { text: 'Yes', onPress: () => { doUpgrade(); setPromptShownForLevel(nextLevel); } }
+            { text: 'No', onPress: () => {}, style: 'cancel' },
+            { text: 'Yes', onPress: doUpgrade }
           ]
         );
       }
     }
-  }, [count, upgradeLevel, promptShownForLevel]);
+  }, [count, upgradeLevel, promptShownForLevel, autoUpgrade]);
 
   function addOne() {
     // clicks per click = 10^upgradeLevel (1, 10, 100, ...)
@@ -177,29 +222,31 @@ export default function Index() {
   }
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>The Pointless App</Text>
-      <Image
-        source={require("../assets/images/icon.png")}
-        accessibilityLabel={"Logo"}
-        style={{ width: 180, height: 180 }}
-        ></Image>
-      <Text style={styles.number}>{formatCountForDisplay(count)} {count === 1n ? "Click" : "Clicks"}</Text>
+    <ScrollView contentContainerStyle={styles.container} style={{ flex: 1 }}>
+      <View style={styles.inner}>
+        <Text style={styles.title}>The Pointless App</Text>
+        <Image
+          source={require("../assets/images/icon.png")}
+          accessibilityLabel={"Logo"}
+          style={{ width: 180, height: 180 }}
+        />
+        <Text style={styles.number}>{formatCountForDisplay(count)} {count === 1n ? "Click" : "Clicks"}</Text>
 
-      {message ? <Text style={styles.message}>{message}</Text> : null}
+        {message ? <Text style={styles.message}>{message}</Text> : null}
 
-      <View style={styles.buttons}>
-        {upgradeLevel >= 1 ? (
-          <Pressable onPress={addOne} accessibilityLabel="Upgraded Button">
-            <Image source={require('../assets/images/UPD.jpg')} accessibilityLabel="Upgraded Button Image" contentFit="contain" style={styles.upgradedImage} />
-          </Pressable>
-        ) : (
-          <Button title="Click" onPress={addOne} />
-        )}
-        <Button title="Reset" onPress={reset} color="red" />
+        <View style={styles.buttons}>
+          {upgradeLevel >= 1 ? (
+            <Pressable onPress={addOne} accessibilityLabel="Upgraded Button">
+              <Image source={require('../assets/images/UPD.jpg')} accessibilityLabel="Upgraded Button Image" contentFit="contain" style={styles.upgradedImage} />
+            </Pressable>
+          ) : (
+            <Button title="Click" onPress={addOne} />
+          )}
+          <Button title="Reset" onPress={reset} color="red" />
+        </View>
+
+        {/* Show upgrade image prompt button when eligible (visual offer) */}
       </View>
-
-      {/* Show upgrade image prompt button when eligible (visual offer) */}
       {(() => {
         const nextLevel = upgradeLevel + 1;
         const nextLevelBig = BigInt(nextLevel);
@@ -210,7 +257,7 @@ export default function Index() {
             <Pressable
               onPress={() => {
                 // same prompt flow as the effect; allow tapping image to trigger purchase
-                const promptText = `Upgrade clicks-per-click by 10× (level ${nextLevel}) for a cost of ${cost} clicks?`;
+                        const promptText = `Upgrade clicks-per-click by 10× (level ${nextLevel}) for a cost of ${cost.toString()} clicks?`;
                 const doUpgrade = () => {
                   const after = count >= cost ? count - cost : 0n;
                   setCount(after);
@@ -233,12 +280,11 @@ export default function Index() {
                 if (Platform.OS === 'web') {
                   if (window.confirm(promptText)) {
                     doUpgrade();
-                  } else {
-                    setPromptShownForLevel(nextLevel);
                   }
+                  // do NOT set promptShownForLevel on cancel
                 } else {
                   Alert.alert('Upgrade Offer', promptText, [
-                    { text: 'No', onPress: () => { setPromptShownForLevel(nextLevel); }, style: 'cancel' },
+                    { text: 'No', onPress: () => {}, style: 'cancel' },
                     { text: 'Yes', onPress: doUpgrade }
                   ]);
                 }
@@ -276,9 +322,14 @@ export default function Index() {
             style={{ width: 24, height: 24 }}
           />
         </Pressable>
+
+        <Pressable onPress={() => { const next = !autoUpgrade; setAutoUpgrade(next); saveAutoUpgrade(next); }} style={styles.autoUpgradeButton} accessibilityLabel="Toggle auto upgrade">
+          <Text style={styles.autoUpgradeText}>Auto-Upgrades: {autoUpgrade ? 'On' : 'Off'}</Text>
+        </Pressable>
+
         <Text>© 2026 Owen Baarck</Text>
       </View>
-    </View>
+    </ScrollView>
   );
 }
 
@@ -358,5 +409,23 @@ const styles = StyleSheet.create({
     width: 320,
     height: 160,
     borderRadius: 8,
+  },
+
+  inner: {
+    alignItems: 'center',
+    width: '100%',
+    paddingVertical: 24,
+  },
+
+  autoUpgradeButton: {
+    padding: 8,
+    backgroundColor: '#0b7',
+    borderRadius: 8,
+  },
+
+  autoUpgradeText: {
+    color: '#003',
+    fontSize: 12,
+    fontWeight: '600',
   },
 });
