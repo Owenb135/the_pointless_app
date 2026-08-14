@@ -1,0 +1,4 @@
+To build apk run:
+ eas build --platform android --profile preview
+but make sure that eas.json =
+{"build": { "development": { "developmentClient": true, "distribution": "internal", "android": { "buildType": "apk" } }, "preview": { "distribution": "internal", "android": { "buildType": "apk" } }, "production": { "android": { "buildType": "app-bundle" } } } }
